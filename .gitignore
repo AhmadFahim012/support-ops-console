@@ -1,0 +1,23 @@
+# Local-only assessment material (not published)
+docs/BRIEF.md
+CLAUDE.md
+.claude/
+
+# Dependencies & builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
