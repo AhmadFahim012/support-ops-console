@@ -8,13 +8,18 @@
  */
 import { EventEmitter } from "node:events";
 
-export type ChangeEvent = { type: "ticket_changed"; ticketId: number };
+export type ChangeEvent = { type: "ticket_changed"; ticketId: number } | { type: "reset" };
 
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
 
 export function publishTicketChanged(ticketId: number): void {
   bus.emit("change", { type: "ticket_changed", ticketId } satisfies ChangeEvent);
+}
+
+/** All data was wiped and re-seeded (demo reset): consoles should refetch everything. */
+export function publishReset(): void {
+  bus.emit("change", { type: "reset" } satisfies ChangeEvent);
 }
 
 export function subscribe(listener: (e: ChangeEvent) => void): () => void {

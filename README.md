@@ -66,6 +66,38 @@ node --env-file=.env server/dist/index.js
 Live updates arrive over Server-Sent Events. If two reviewers approve the same escalation, it executes once; the
 other reviewer is told “Someone else already decided this — your click did nothing” and sees the current state.
 
+## Testing concurrency and guardrails (for reviewers)
+
+**Inspect the database.** The console's **Database (read-only)** tab, or `GET /api/db/<table>`, shows the raw
+rows of `refunds`, `actions`, `tickets`, `agent_runs`, `agent_steps`, `audit_events` and the commerce tables, live.
+**Reset demo data** (same tab, or `POST /api/demo/reset` with `{ "confirm": "RESET", "reviewer": "<name>" }`)
+restores the original seed so every scenario can be repeated.
+
+**Double refund and double approval, scripted:**
+
+```bash
+node scripts/concurrency-test.mjs <baseUrl> --reset --approvals 5
+```
+
+The script submits two separate refund requests for order 1043, waits for the agent to escalate both, then fires
+10 approvals at once (5 per proposal). Observed locally against the real model:
+
+| Outcome | Count |
+|---|---|
+| `200 executed` | 1 |
+| `409 conflict` (same action already decided) | 8 |
+| `422 blocked (ALREADY_REFUNDED)` (the other proposal for the same order) | 1 |
+
+and exactly **one** `refunds` row for order 1043.
+
+**Double approval in the UI.** Open the same escalation in two tabs (each tab asks for its own reviewer name) and
+click Approve in both. One executes; the other shows “Someone else already decided this — your click did
+nothing” together with the current state.
+
+**Guardrails.** Use the example buttons in **+ Simulate customer request**: cancel shipped order 1042, refund the
+already-refunded 1044, a $120 refund on 1049 where $100 was paid, Alice asking about Bob's order 1046. The agent's
+attempts are refused by code and appear as `refused: <CODE>` in the ticket's agent trace.
+
 ## API
 
 | Method | Path | Purpose |
@@ -78,7 +110,9 @@ other reviewer is told “Someone else already decided this — your click did n
 | `POST` | `/api/actions/:id/approve` | `{ reviewer, note?, expectedVersion? }` → executes once; 409 conflict/stale, 422 blocked |
 | `POST` | `/api/actions/:id/reject` | `{ reviewer, note?, expectedVersion? }` |
 | `POST` | `/api/tickets/:id/close` | `{ reviewer, note }` — close an escalation that has no pending action |
-| `GET` | `/api/events` | Server-Sent Events: `{ type: "ticket_changed", ticketId }` |
+| `GET` | `/api/db/tables`, `/api/db/:table` | Read-only row counts / newest 200 rows of whitelisted tables |
+| `POST` | `/api/demo/reset` | `{ confirm: "RESET", reviewer }` — wipe and re-seed demo data |
+| `GET` | `/api/events` | Server-Sent Events: `{ type: "ticket_changed", ticketId }` or `{ type: "reset" }` |
 
 ## Agent
 
