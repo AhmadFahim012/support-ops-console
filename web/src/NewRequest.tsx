@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "./api";
+import { IconAlert } from "./icons";
 
 const EXAMPLES: { email: string; text: string; note: string }[] = [
   { email: "alice@example.com", text: "I want a refund for order 1043.", note: "refund → escalated" },
@@ -38,8 +39,11 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
           create.mutate();
         }}
       >
-        <h2>Simulate a customer request</h2>
-        <p className="muted small">The customer is identified by the system (as a logged-in shopper would be), not by the message text.</p>
+        <div className="modal-head">
+          <h2>Simulate a customer request</h2>
+          <p className="muted small">The customer is identified by the system, as a signed-in shopper would be, not by the message text.</p>
+        </div>
+        <div className="modal-body">
         <label>
           Customer
           <select value={email} onChange={(e) => setEmail(e.target.value)}>
@@ -55,7 +59,8 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} placeholder="Type the customer's message" />
         </label>
         <div className="examples">
-          <span className="muted small">Examples:</span>
+          <span className="label">Examples</span>
+          <div className="chips">
           {EXAMPLES.map((x) => (
             <button
               type="button"
@@ -67,12 +72,16 @@ export function NewRequest({ onClose, onCreated }: { onClose: () => void; onCrea
                 setMessage(x.text);
               }}
             >
-              {x.text} <span className="muted">({x.email.split("@")[0]})</span>
+              {x.text} <span className="who">· {x.email.split("@")[0]}</span>
             </button>
           ))}
+          </div>
         </div>
-        {create.isError && <div className="banner bad">{(create.error as Error).message}</div>}
-        <div className="actions-row">
+        {create.isError && (
+          <div className="banner bad"><IconAlert /><span className="banner-body">{(create.error as Error).message}</span></div>
+        )}
+        </div>
+        <div className="modal-foot">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" type="submit" disabled={message.trim().length < 3 || create.isPending}>
             {create.isPending ? "Submitting…" : "Submit request"}

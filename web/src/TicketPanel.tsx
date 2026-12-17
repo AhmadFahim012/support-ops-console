@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { actionLabel, dateTime, decisionBadge, money, time } from "./format";
+import { actionLabel, dateTime, decisionBadge, initials, money, time } from "./format";
+import { IconAlert, IconBot, IconCheck, IconInfo, IconShield, IconX } from "./icons";
 import type { Action, DecisionResponse, OrderView, Run, TicketDetail } from "./types";
 
 export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer: string }) {
@@ -45,31 +46,38 @@ export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer
       <div className="panel-head">
         <h2>Ticket #{t.id}</h2>
         <span className={`badge ${badge.tone}`}>{badge.label}</span>
-        <span className="muted small right">
-          v{t.version} · received {dateTime(t.createdAt)}
+        <span className="meta right">
+          Received {dateTime(t.createdAt)} · version {t.version}
         </span>
       </div>
 
       {changeNotice.text && (
         <div className="banner info" role="status">
-          {changeNotice.text} The view below is the current state.
-          <button className="link" onClick={changeNotice.dismiss}>dismiss</button>
+          <IconInfo />
+          <span className="banner-body">{changeNotice.text} The view below is the current state.</span>
+          <button className="link" onClick={changeNotice.dismiss}>Dismiss</button>
         </div>
       )}
       {result && <DecisionResult res={result} onDismiss={() => setResult(null)} />}
-      {decide.isError && <div className="banner bad">{(decide.error as Error).message}</div>}
+      {decide.isError && (
+        <div className="banner bad"><IconAlert /><span className="banner-body">{(decide.error as Error).message}</span></div>
+      )}
 
       <div className="card">
-        <div className="muted small">
-          From <strong>{d.customer.name}</strong> &lt;{d.customer.email}&gt; (verified requester)
+        <div className="requester">
+          <span className="avatar" aria-hidden>{initials(d.customer.name)}</span>
+          <div>
+            <strong>{d.customer.name}</strong> <span className="muted small">{d.customer.email}</span>
+            <div className="verified"><IconShield size={13} /> Verified requester</div>
+          </div>
         </div>
         <blockquote>{t.message}</blockquote>
       </div>
 
       {(t.status === "queued" || t.status === "processing") && (
         <div className="card">
-          <p>
-            <span className="spinner" /> The agent is working on this ticket… steps appear below as they happen.
+          <p className="working">
+            <span className="spinner" /> The agent is working on this request. Steps appear below as they happen.
           </p>
         </div>
       )}
@@ -78,11 +86,13 @@ export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer
       {t.status !== "queued" && t.status !== "processing" && (
         <div className={`card decision ${t.status === "pending_review" ? "attention" : ""}`}>
           <h3>Agent decision</h3>
-          <p>
-            <strong>{lastRun?.outcome ? outcomeText(lastRun.outcome) : "—"}</strong>
-            {t.escalationReason && <> — {t.escalationReason}</>}
-            {!t.escalationReason && t.resolution && <> — {t.resolution}</>}
-          </p>
+          <div className="decision-line">
+            <IconBot size={18} className="muted" />
+            <p>
+              <span className="outcome">{lastRun?.outcome ? outcomeText(lastRun.outcome) : "No decision recorded"}</span>
+              {(t.escalationReason || t.resolution) && <span className="muted">: {t.escalationReason ?? t.resolution}</span>}
+            </p>
+          </div>
 
           {d.actions.map((a) => (
             <ActionBox
@@ -104,7 +114,9 @@ export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer
         <div className="card">
           <h3>Agent reasoning</h3>
           {lastRun.reasoning ? <p className="prewrap">{lastRun.reasoning}</p> : <p className="muted">No reasoning recorded.</p>}
-          {lastRun.error && <div className="banner bad">Run error: {lastRun.error}</div>}
+          {lastRun.error && (
+            <div className="banner bad"><IconAlert /><span className="banner-body">Run error: {lastRun.error}</span></div>
+          )}
           {lastRun.customerReply && (
             <>
               <h4>Drafted reply to customer</h4>
@@ -116,11 +128,12 @@ export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer
 
       {d.relatedOrders.length > 0 && (
         <div className="card">
-          <h3>Order information (current)</h3>
+          <h3>Order information</h3>
           {d.relatedOrders.map((o) =>
             o.foreign ? (
               <div key={o.id} className="banner warn">
-                Order {o.id} belongs to a different customer. Its details are hidden; the agent could not act on it.
+                <IconAlert />
+                <span className="banner-body">Order {o.id} belongs to a different customer. Its details are hidden; the agent could not act on it.</span>
               </div>
             ) : (
               <OrderCard key={o.id} order={o} />
@@ -135,12 +148,13 @@ export function TicketPanel({ ticketId, reviewer }: { ticketId: number; reviewer
 
       <details className="card">
         <summary>
-          <h3 className="inline">Audit log</h3> <span className="muted small">({d.events.length} events)</span>
+          <h3 className="inline">Audit log</h3> <span className="muted small">{d.events.length} events</span>
         </summary>
         <ul className="timeline">
           {d.events.map((e) => (
             <li key={e.id}>
-              <span className="muted small">{time(e.createdAt)}</span> <code>{e.actor}</code> {e.event.replaceAll("_", " ")}
+              <span className="muted small">{time(e.createdAt)}</span>
+              <span><code>{e.actor}</code> {e.event.replaceAll("_", " ")}</span>
               {e.details && <pre className="json">{JSON.stringify(e.details, null, 2)}</pre>}
             </li>
           ))}
@@ -173,35 +187,42 @@ function ActionBox({
 
   return (
     <div className={`action-box ${a.status}`}>
+      <div className="action-main">
       <div className="action-title">
-        <span className="muted small">Proposed action #{a.id}</span>
+        <span className="eyebrow">Proposed action #{a.id}</span>
         <div className="big">{actionLabel(a.type, a.amountCents, a.orderId)}</div>
-        {order?.payment && (
-          <div className="muted small">
-            Paid {money(order.payment.amountCents)} ({order.payment.method}) of {money(order.totalCents)} order total · existing refund:{" "}
-            {order.refund ? money(order.refund.amountCents) : "none"} · order status: {order.status}
-          </div>
-        )}
       </div>
-      <p>
-        <span className="muted small">Agent's justification:</span>
-        <br />
-        {a.rationale}
-      </p>
+      {order?.payment && (
+        <dl className="facts">
+          <div className="fact"><dt>Paid</dt><dd>{money(order.payment.amountCents)} <span className="muted small">({order.payment.method})</span></dd></div>
+          <div className="fact"><dt>Order total</dt><dd>{money(order.totalCents)}</dd></div>
+          <div className="fact"><dt>Existing refund</dt><dd>{order.refund ? money(order.refund.amountCents) : "None"}</dd></div>
+          <div className="fact"><dt>Order status</dt><dd style={{ textTransform: "capitalize" }}>{order.status}</dd></div>
+        </dl>
+      )}
+      <div className="justification">
+        <div className="label">Agent's justification</div>
+        <p>{a.rationale}</p>
+      </div>
 
       {warnings.map((w) => (
-        <div key={w} className="banner bad">⚠ {w}</div>
+        <div key={w} className="banner bad"><IconAlert /><span className="banner-body">{w}</span></div>
       ))}
       {competing.length > 0 && (
         <div className="banner warn">
-          ⚠ Another pending proposal exists for order {a.orderId} (ticket{competing.length > 1 ? "s" : ""}{" "}
-          {competing.map((c) => (
-            <a key={c.id} href={`#/tickets/${c.ticketId}`}>#{c.ticketId} </a>
-          ))}
-          ). Only one refund per order can succeed.
+          <IconAlert />
+          <span className="banner-body">
+            Another pending proposal exists for order {a.orderId} (ticket{competing.length > 1 ? "s" : ""}{" "}
+            {competing.map((c) => (
+              <a key={c.id} href={`#/tickets/${c.ticketId}`}>#{c.ticketId} </a>
+            ))}
+            ). Only one refund per order can succeed.
+          </span>
         </div>
       )}
+      </div>
 
+      <div className="action-foot">
       {a.status === "pending" ? (
         <>
           <input
@@ -219,23 +240,26 @@ function ActionBox({
               Reject
             </button>
           </div>
-          <p className="muted small">
-            Approval executes immediately. The server re-checks every policy against the order's current state and refuses if anything
-            changed.
+          <p className="hint">
+            <IconShield size={14} />
+            <span>Approval executes immediately. The server re-checks every policy against the order's current state and refuses if anything changed.</span>
           </p>
         </>
       ) : (
         <div className="decided">
-          <strong>{a.status === "executed" ? "✓ Executed" : a.status === "rejected" ? "✗ Rejected" : a.status === "failed" ? "⚠ Blocked at execution" : a.status}</strong>
+          <span className={`state ${a.status}`}>
+            {a.status === "executed" ? <><IconCheck size={15} /> Executed</> : a.status === "rejected" ? <><IconX size={15} /> Rejected</> : a.status === "failed" ? <><IconAlert size={15} /> Blocked at execution</> : a.status}
+          </span>
           {a.decidedBy && (
-            <>
-              {" "}by <strong>{a.decidedBy}</strong> at {dateTime(a.decidedAt)}
-            </>
+            <span className="muted">
+              by <strong>{a.decidedBy}</strong> · {dateTime(a.decidedAt)}
+            </span>
           )}
-          {a.decisionNote && <div>Note: {a.decisionNote}</div>}
-          {a.executionError && <div className="bad-text">{a.executionError}</div>}
+          {a.decisionNote && <div className="decided-note">Note: {a.decisionNote}</div>}
+          {a.executionError && <div className="decided-note bad-text">{a.executionError}</div>}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -254,12 +278,16 @@ function CloseBox({ busy, onClose }: { busy: boolean; onClose: (note: string) =>
   const [note, setNote] = useState("");
   return (
     <div className="action-box pending">
-      <p>No executable action was proposed. Handle the request (e.g. reply to the customer), then close the escalation.</p>
-      <input className="note" placeholder="Resolution note (required)" value={note} onChange={(e) => setNote(e.target.value)} />
-      <div className="actions-row">
-        <button className="approve" disabled={busy || note.trim().length < 3} onClick={() => onClose(note)}>
-          Close escalation
-        </button>
+      <div className="action-main">
+        <p>No executable action was proposed. Handle the request (for example, reply to the customer), then close the escalation.</p>
+      </div>
+      <div className="action-foot">
+        <input className="note" placeholder="Resolution note (required)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="actions-row">
+          <button className="approve" disabled={busy || note.trim().length < 3} onClick={() => onClose(note)}>
+            <IconCheck size={15} /> Close escalation
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -279,8 +307,9 @@ function DecisionResult({ res, onDismiss }: { res: DecisionResponse; onDismiss: 
   };
   return (
     <div className={`banner ${tone}`} role="alert">
-      <strong>{title[res.outcome]}</strong> {res.message}
-      <button className="link" onClick={onDismiss}>dismiss</button>
+      {tone === "ok" ? <IconCheck /> : <IconAlert />}
+      <span className="banner-body"><strong>{title[res.outcome]}</strong> {res.message}</span>
+      <button className="link" onClick={onDismiss}>Dismiss</button>
     </div>
   );
 }
@@ -289,24 +318,25 @@ function OrderCard({ order: o }: { order: OrderView }) {
   return (
     <div className="order">
       <div className="order-head">
-        <strong>Order {o.id}</strong> <span className={`badge ${o.status === "cancelled" ? "bad" : "muted"}`}>{o.status}</span>
+        <strong>Order {o.id}</strong>
+        <span className={`badge ${o.status === "cancelled" ? "bad" : o.status === "delivered" ? "ok" : "muted"}`} style={{ textTransform: "capitalize" }}>{o.status}</span>
       </div>
-      <table>
-        <tbody>
-          <tr><th>Placed</th><td>{dateTime(o.placedAt)}</td><th>Shipped</th><td>{dateTime(o.shippedAt)}</td></tr>
-          <tr><th>Delivered</th><td>{dateTime(o.deliveredAt)}</td><th>Cancelled</th><td>{dateTime(o.cancelledAt)}</td></tr>
-          <tr><th>Order total</th><td>{money(o.totalCents)}</td><th>Paid</th><td>{o.payment ? `${money(o.payment.amountCents)} (${o.payment.method})` : "—"}</td></tr>
-          <tr>
-            <th>Refund</th>
-            <td>{o.refund ? `${money(o.refund.amountCents)} by ${o.refund.createdBy}, ${dateTime(o.refund.createdAt)}` : "none"}</td>
-            <th>Replacement</th>
-            <td>{o.replacement ? `sent ${dateTime(o.replacement.createdAt)}` : "none"}</td>
-          </tr>
-        </tbody>
-      </table>
+      <dl className="kv">
+        <div><dt>Placed</dt><dd>{dateTime(o.placedAt)}</dd></div>
+        <div><dt>Shipped</dt><dd>{dateTime(o.shippedAt)}</dd></div>
+        <div><dt>Delivered</dt><dd>{dateTime(o.deliveredAt)}</dd></div>
+        <div><dt>Cancelled</dt><dd>{dateTime(o.cancelledAt)}</dd></div>
+        <div><dt>Order total</dt><dd>{money(o.totalCents)}</dd></div>
+        <div><dt>Paid</dt><dd>{o.payment ? `${money(o.payment.amountCents)} (${o.payment.method})` : "—"}</dd></div>
+        <div><dt>Refund</dt><dd>{o.refund ? `${money(o.refund.amountCents)} by ${o.refund.createdBy.replace("reviewer:", "")}` : "None"}</dd></div>
+        <div><dt>Replacement</dt><dd>{o.replacement ? `Sent ${dateTime(o.replacement.createdAt)}` : "None"}</dd></div>
+      </dl>
       <ul className="items">
         {o.items.map((i) => (
-          <li key={i.id}>{i.quantity} × {i.name} <span className="muted">({i.sku})</span> — {money(i.unitPriceCents)}</li>
+          <li key={i.id}>
+            <span className="muted">{i.quantity} ×</span> <span>{i.name}</span> <code className="muted">{i.sku}</code>
+            <span className="price">{money(i.unitPriceCents)}</span>
+          </li>
         ))}
       </ul>
     </div>
@@ -317,24 +347,25 @@ function Trace({ run, defaultOpen }: { run: Run; defaultOpen: boolean }) {
   return (
     <details className="card" open={defaultOpen}>
       <summary>
-        <h3 className="inline">Agent trace — run #{run.id}</h3>{" "}
-        <span className="muted small">
-          {run.model} · {run.status} · {run.iterations} LLM calls · {run.promptTokens + run.completionTokens} tokens
+        <h3 className="inline">Agent trace · run #{run.id}</h3>
+        <span className="muted small right">
+          {run.model} · {run.status} · {run.iterations} LLM calls · {(run.promptTokens + run.completionTokens).toLocaleString()} tokens
         </span>
       </summary>
       <ol className="trace">
         {run.steps.map((s) =>
           s.kind === "llm" ? (
             <li key={s.id} className="llm">
-              <span className="muted small">LLM ({s.latencyMs} ms)</span>{" "}
-              {s.content ? <span className="prewrap">{s.content}</span> : <span className="muted">→ chose tools</span>}
+              <span className="step-kind">Model</span><span className="muted small">{s.latencyMs} ms</span>
+              <div>{s.content ? <span className="prewrap">{s.content}</span> : <span className="muted">Chose tools to call</span>}</div>
             </li>
           ) : (
             <li key={s.id} className={s.ok ? "tool ok" : "tool refused"}>
-              <code>{s.toolName}</code>(<code>{JSON.stringify(s.arguments)}</code>){" "}
-              {s.ok ? <span className="ok-text">ok</span> : <span className="bad-text">refused: {String(s.result?.code ?? "")}</span>}
+              <span className="step-kind">Tool</span>
+              <code className="tool-name">{s.toolName}</code><code className="args">({JSON.stringify(s.arguments)})</code>{" "}
+              {s.ok ? <span className="badge ok">ok</span> : <span className="badge bad">refused · {String(s.result?.code ?? "")}</span>}
               <details>
-                <summary className="muted small">result</summary>
+                <summary className="muted small">Show result</summary>
                 <pre className="json">{JSON.stringify(s.result, null, 2)}</pre>
               </details>
             </li>
