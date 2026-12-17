@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { IconAlert, IconCheck, IconInfo, IconRefresh } from "./icons";
 
 type TableRows = { table: string; columns: string[]; rows: Record<string, unknown>[] };
 
@@ -47,17 +48,14 @@ export function DatabaseView({ reviewer }: { reviewer: string }) {
 
   return (
     <div className="dbview">
-      <div className="db-head">
-        <nav className="tabs">
-          {(tables.data ?? []).map((t) => (
-            <button key={t.table} className={t.table === table ? "tab active" : "tab"} onClick={() => setTable(t.table)}>
-              {t.table} <span className="count">{t.rows}</span>
-            </button>
-          ))}
-        </nav>
+      <div className="db-title">
+        <div>
+          <h2>Database</h2>
+          <p className="muted">Read-only view of the live tables · newest 200 rows · refreshes automatically.</p>
+        </div>
         <div className="spacer" />
         <button
-          className="reject"
+          className="danger"
           disabled={reset.isPending}
           onClick={() => {
             if (window.confirm("Reset demo data?\n\nThis deletes ALL tickets, agent runs, actions and refunds made in this demo and restores the original seed orders. Everyone using the console is affected.")) {
@@ -65,15 +63,23 @@ export function DatabaseView({ reviewer }: { reviewer: string }) {
             }
           }}
         >
-          {reset.isPending ? "Resetting…" : "Reset demo data"}
+          <IconRefresh size={15} /> {reset.isPending ? "Resetting…" : "Reset demo data"}
         </button>
       </div>
-      {reset.isError && <div className="banner bad">{(reset.error as Error).message}</div>}
-      {reset.isSuccess && <div className="banner ok">Demo data reset to the original seed.</div>}
-      <p className="muted small">
-        Read-only, newest 200 rows, live. <code>{table}</code>: {NOTES[table] ?? "Seed/commerce data."}
-      </p>
-      {rows.isError && <div className="banner bad">{(rows.error as Error).message}</div>}
+      <nav className="db-tabs" aria-label="Tables">
+        {(tables.data ?? []).map((t) => (
+          <button key={t.table} className={t.table === table ? "active" : ""} onClick={() => setTable(t.table)}>
+            {t.table} <span className="count">{t.rows}</span>
+          </button>
+        ))}
+      </nav>
+      {reset.isError && <div className="banner bad"><IconAlert /><span className="banner-body">{(reset.error as Error).message}</span></div>}
+      {reset.isSuccess && <div className="banner ok"><IconCheck /><span className="banner-body">Demo data reset to the original seed.</span></div>}
+      <div className="db-note">
+        <IconInfo size={15} className="muted" />
+        <span><code>{table}</code>: {NOTES[table] ?? "Seed/commerce data."}</span>
+      </div>
+      {rows.isError && <div className="banner bad"><IconAlert /><span className="banner-body">{(rows.error as Error).message}</span></div>}
       {rows.data && (
         <div className="table-wrap">
           <table className="raw">

@@ -53,3 +53,12 @@ export function decisionBadge(row: Pick<QueueRow, "status" | "resolution" | "act
       return { label: "Closed by reviewer", tone: "ok" };
   }
 }
+
+/** "Jordan Lee" -> "JL", for avatars. */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join("") || "?";
