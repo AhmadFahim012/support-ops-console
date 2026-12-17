@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
+import { DatabaseView } from "./DatabaseView";
 import { ago, decisionBadge } from "./format";
 import { useLiveUpdates } from "./live";
 import { NewRequest } from "./NewRequest";
@@ -42,6 +43,7 @@ export function App() {
   const [selected, setSelected] = useHashTicket();
   const [tab, setTab] = useState("review");
   const [showNew, setShowNew] = useState(false);
+  const [view, setView] = useState<"queue" | "db">("queue");
 
   const tickets = useQuery({ queryKey: ["tickets"], queryFn: api.tickets, refetchInterval: 10_000 });
 
@@ -66,6 +68,10 @@ export function App() {
         <span className={`live ${live ? "on" : "off"}`} title="Live updates from the server">
           {live ? "● Live" : "○ Reconnecting…"}
         </span>
+        <nav className="views">
+          <button className={view === "queue" ? "tab active" : "tab"} onClick={() => setView("queue")}>Queue</button>
+          <button className={view === "db" ? "tab active" : "tab"} onClick={() => setView("db")}>Database (read-only)</button>
+        </nav>
         <div className="spacer" />
         <button className="primary" onClick={() => setShowNew(true)}>
           + Simulate customer request
@@ -76,6 +82,11 @@ export function App() {
         </span>
       </header>
 
+      {view === "db" ? (
+        <main className="db-main">
+          <DatabaseView reviewer={reviewer} />
+        </main>
+      ) : (
       <main className="layout">
         <section className="queue" aria-label="Ticket queue">
           <nav className="tabs">
@@ -109,12 +120,14 @@ export function App() {
           )}
         </section>
       </main>
+      )}
 
       {showNew && (
         <NewRequest
           onClose={() => setShowNew(false)}
           onCreated={(id) => {
             setShowNew(false);
+            setView("queue");
             setTab("all");
             setSelected(id);
           }}
