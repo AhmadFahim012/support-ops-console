@@ -40,6 +40,25 @@ npm run dev                   # API on http://localhost:3000
 | 1049 | dan@example.com | delivered, $120 total / $100 paid | Refund above the captured payment must be refused |
 | 1050 | dan@example.com | shipped | Cancel refused |
 
+## Tests
+
+```bash
+npm test        # guardrail unit tests + integration/concurrency tests against Postgres
+```
+
+Tests run against a separate `support_ops_test` database (created automatically on the same local Postgres;
+override with `TEST_DATABASE_URL`). They cover every guardrail refusal plus the concurrency scenarios: two and ten
+simultaneous approvals of one action, two refund actions for the same order approved at once, and approve vs
+reject racing.
+
+## Where the safety rules live
+
+| Layer | File | What it does |
+|---|---|---|
+| Guardrails | `server/src/actions/guardrails.ts` | Pure rules: ownership, refund ≤ payment, no double refund, no cancel after ship, replacement rules |
+| Execution | `server/src/actions/service.ts` | `proposeAction` (agent: validates, records *pending* only) · `approveAction` (human: compare-and-set claim, order row lock, guardrail re-check, write) · `rejectAction` |
+| Database | `server/src/db/schema.ts`, `server/drizzle/0001_refund_guards.sql` | Constraints and triggers below — the last line of defence |
+
 ## Database-level guarantees
 
 Enforced by Postgres regardless of which code path writes (see `server/src/db/schema.ts` and
