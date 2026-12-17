@@ -59,3 +59,12 @@ describe("demo reset", () => {
     expect(await seed({ ifEmpty: true })).toBe(false);
   });
 });
+
+describe("reset does not reuse ids", () => {
+  it("tickets created after a reset get new ids, so in-flight runs can never touch them", async () => {
+    const before = await createTicket(ALICE, "before reset");
+    await seed({ reset: true });
+    const after = await createTicket(ALICE, "after reset");
+    expect(after).toBeGreaterThan(before);
+  });
+});

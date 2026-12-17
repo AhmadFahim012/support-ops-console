@@ -101,10 +101,13 @@ export async function seed({ reset = false, ifEmpty = false } = {}): Promise<boo
       if ((existing.rows[0]?.n ?? 0) > 0) return false;
     }
     if (reset) {
+      // Sequences are deliberately NOT restarted: an agent run still in flight from before the reset must never
+      // find its old ticket/run id reused by new data (its writes then fail on foreign keys instead of landing on
+      // someone else's ticket). Customers and orders use explicit seed ids, so they are unaffected.
       await tx.execute(sql`
         TRUNCATE audit_events, refunds, replacements, actions, agent_steps, agent_runs, tickets,
                  payments, order_items, orders, customers
-        RESTART IDENTITY CASCADE`);
+        CASCADE`);
     }
 
     await tx.insert(customers).values(CUSTOMERS);
