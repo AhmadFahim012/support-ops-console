@@ -151,10 +151,11 @@ export const TICKET_STATUSES = [
   "queued", // received, agent not started yet
   "processing", // agent run in progress
   "auto_resolved", // agent finished without needing a human (answered or declined by guardrails)
-  "pending_review", // agent proposed a guarded action; waiting for a human
+  "pending_review", // escalated: a proposed guarded action or an open question waits for a human
   "approved", // reviewer approved; action executed
   "rejected", // reviewer rejected the proposed action
-  "failed", // agent run or approved execution failed; needs attention
+  "failed", // an approved action was blocked at execution (order changed); needs attention
+  "closed", // a reviewer closed an escalation that had no executable action
 ] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
@@ -171,6 +172,8 @@ export const tickets = pgTable(
     status: text("status").$type<TicketStatus>().notNull().default("queued"),
     // Short, human-readable outcome shown in the queue (e.g. "Escalated: refund of $49.99 proposed").
     resolution: text("resolution"),
+    // Why a human is needed, shown in the queue. Set by code when the ticket is escalated.
+    escalationReason: text("escalation_reason"),
     // Bumped on every state change; the UI uses it to detect stale views.
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
@@ -179,7 +182,7 @@ export const tickets = pgTable(
   (t) => [
     check(
       "tickets_status_valid",
-      sql`${t.status} in ('queued','processing','auto_resolved','pending_review','approved','rejected','failed')`,
+      sql`${t.status} in ('queued','processing','auto_resolved','pending_review','approved','rejected','failed','closed')`,
     ),
     index("tickets_status_idx").on(t.status, t.createdAt),
   ],
