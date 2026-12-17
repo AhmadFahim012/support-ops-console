@@ -4,7 +4,9 @@ AI-assisted support console for an e-commerce store. An LLM agent reads customer
 through tools, and proposes actions; guarded actions (refunds, cancellations, replacements) only execute when a
 human reviewer approves them.
 
-> **Design and trade-offs:** see [ARCHITECTURE.md](ARCHITECTURE.md). Live URL: added with the deployment.
+> **Live demo:** https://support-ops-console.onrender.com (free instance; the first request after idling takes 30–60 s to wake up).
+>
+> **Design and trade-offs:** see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Stack
 
