@@ -40,6 +40,23 @@ npm run dev                   # API on http://localhost:3000
 | 1049 | dan@example.com | delivered, $120 total / $100 paid | Refund above the captured payment must be refused |
 | 1050 | dan@example.com | shipped | Cancel refused |
 
+## API (so far)
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | DB check + configured model |
+| `GET` | `/api/customers` | Seeded customers (for the request form) |
+| `POST` | `/api/tickets` | `{ customerEmail, message }` → creates a queued ticket; the agent runs asynchronously |
+| `GET` | `/api/tickets?status=a,b` | Queue rows with latest proposed action |
+| `GET` | `/api/tickets/:id` | Full trace: runs, every LLM/tool step, actions, related orders, audit events |
+
+## Agent
+
+`server/src/agent/` — `runner.ts` is the tool-calling loop (the model chooses tools; max 8 iterations),
+`tools.ts` the eight tools (read tools scoped to the requester; write tools only *propose*), `outcome.ts` the
+code that decides the ticket status from what actually happened, `worker.ts` a Postgres-backed queue
+(`FOR UPDATE SKIP LOCKED`). Every LLM response and tool call is stored in `agent_steps`.
+
 ## Tests
 
 ```bash

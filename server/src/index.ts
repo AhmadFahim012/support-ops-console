@@ -1,14 +1,8 @@
-import Fastify from "fastify";
-import { sql } from "drizzle-orm";
+import { buildApp } from "./app.js";
 import { env } from "./config.js";
-import { db, pool } from "./db/client.js";
+import { pool } from "./db/client.js";
 
-const app = Fastify({ logger: { level: env.NODE_ENV === "production" ? "info" : "debug" } });
-
-app.get("/api/health", async () => {
-  await db.execute(sql`select 1`);
-  return { ok: true };
-});
+const { app, worker } = await buildApp();
 
 const shutdown = async () => {
   await app.close();
@@ -18,3 +12,4 @@ process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
 
 await app.listen({ port: env.PORT, host: "0.0.0.0" });
+await worker.start();
