@@ -91,8 +91,15 @@ const ORDERS: SeedOrder[] = [
   },
 ];
 
-export async function seed({ reset = false } = {}): Promise<void> {
-  await db.transaction(async (tx) => {
+/** Returns false when skipped (ifEmpty and data already present). */
+export async function seed({ reset = false, ifEmpty = false } = {}): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    // Serialize concurrent seeds/resets (e.g. two reset clicks) on a transaction-scoped advisory lock.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(424242)`);
+    if (ifEmpty && !reset) {
+      const existing = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM customers`);
+      if ((existing.rows[0]?.n ?? 0) > 0) return false;
+    }
     if (reset) {
       await tx.execute(sql`
         TRUNCATE audit_events, refunds, replacements, actions, agent_steps, agent_runs, tickets,
@@ -135,13 +142,17 @@ export async function seed({ reset = false } = {}): Promise<void> {
     // Explicit ids were inserted; move sequences past them so new rows don't collide.
     await tx.execute(sql`SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT max(id) FROM orders))`);
     await tx.execute(sql`SELECT setval(pg_get_serial_sequence('customers', 'id'), (SELECT max(id) FROM customers))`);
+    return true;
   });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const reset = process.argv.includes("--reset");
-  seed({ reset })
-    .then(() => console.log(`Seeded ${CUSTOMERS.length} customers and ${ORDERS.length} orders${reset ? " (after reset)" : ""}.`))
+  const ifEmpty = process.argv.includes("--if-empty");
+  seed({ reset, ifEmpty })
+    .then((done) =>
+      console.log(done ? `Seeded ${CUSTOMERS.length} customers and ${ORDERS.length} orders${reset ? " (after reset)" : ""}.` : "Seed skipped: data already present."),
+    )
     .catch((err) => {
       console.error("Seed failed:", err);
       process.exitCode = 1;

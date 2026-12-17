@@ -7,6 +7,7 @@ import { env } from "./config.js";
 import { db } from "./db/client.js";
 import { createLlmFromEnv, type LlmClient } from "./agent/llm.js";
 import { AgentWorker } from "./agent/worker.js";
+import { inspectRoutes } from "./routes/inspect.js";
 import { reviewRoutes } from "./routes/review.js";
 import { ticketRoutes } from "./routes/tickets.js";
 
@@ -25,6 +26,7 @@ export async function buildApp({ llm = createLlmFromEnv() }: { llm?: LlmClient |
 
   await app.register(ticketRoutes, { worker });
   await app.register(reviewRoutes);
+  await app.register(inspectRoutes);
 
   // Production: serve the built console from the same origin (no CORS, one deployable unit).
   const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
