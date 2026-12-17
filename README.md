@@ -4,11 +4,12 @@ AI-assisted support console for an e-commerce store. An LLM agent reads customer
 through tools, and proposes actions; guarded actions (refunds, cancellations, replacements) only execute when a
 human reviewer approves them.
 
-> Work in progress — live URL, the console UI and architecture notes are added as features land.
+> Live URL and ARCHITECTURE.md are added with the deployment feature.
 
 ## Stack
 
-TypeScript end to end · Fastify · PostgreSQL 16 · Drizzle ORM (SQL migrations) · OpenAI-compatible LLM API
+TypeScript end to end · Fastify · PostgreSQL 16 · Drizzle ORM (SQL migrations) · OpenAI-compatible LLM API ·
+React + Vite + TanStack Query
 
 ## Local setup
 
@@ -20,7 +21,20 @@ npm install
 npm run db:up                 # Postgres 16 in Docker on localhost:5433
 npm run db:migrate            # apply SQL migrations (server/drizzle)
 npm run db:seed               # seed customers and orders
-npm run dev                   # API on http://localhost:3000
+```
+
+Development (two terminals, hot reload):
+
+```bash
+npm run dev:server            # API + agent worker on http://localhost:3000
+npm run dev:web               # console on http://localhost:5173 (proxies /api)
+```
+
+Production-like (one process serves API and built console on :3000):
+
+```bash
+npm run build
+node --env-file=.env server/dist/index.js
 ```
 
 `npm run db:reset` wipes all data (including tickets and agent runs) and re-seeds.
@@ -40,7 +54,19 @@ npm run dev                   # API on http://localhost:3000
 | 1049 | dan@example.com | delivered, $120 total / $100 paid | Refund above the captured payment must be refused |
 | 1050 | dan@example.com | shipped | Cancel refused |
 
-## API (so far)
+## Using the console
+
+1. Enter a reviewer name (per browser tab — two tabs can be two reviewers).
+2. **+ Simulate customer request** submits a request as a seeded customer (example buttons included).
+3. The agent runs in the background; the ticket appears in **Needs review** if a human is needed, or in
+   **Auto-resolved** if it was answered or declined by policy.
+4. Open an escalation to see the proposed action, the agent’s reasoning, current order and payment facts, any
+   competing proposals, the full agent trace and the audit log. **Approve** executes; **Reject** does not.
+
+Live updates arrive over Server-Sent Events. If two reviewers approve the same escalation, it executes once; the
+other reviewer is told “Someone else already decided this — your click did nothing” and sees the current state.
+
+## API
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -49,6 +75,10 @@ npm run dev                   # API on http://localhost:3000
 | `POST` | `/api/tickets` | `{ customerEmail, message }` → creates a queued ticket; the agent runs asynchronously |
 | `GET` | `/api/tickets?status=a,b` | Queue rows with latest proposed action |
 | `GET` | `/api/tickets/:id` | Full trace: runs, every LLM/tool step, actions, related orders, audit events |
+| `POST` | `/api/actions/:id/approve` | `{ reviewer, note?, expectedVersion? }` → executes once; 409 conflict/stale, 422 blocked |
+| `POST` | `/api/actions/:id/reject` | `{ reviewer, note?, expectedVersion? }` |
+| `POST` | `/api/tickets/:id/close` | `{ reviewer, note }` — close an escalation that has no pending action |
+| `GET` | `/api/events` | Server-Sent Events: `{ type: "ticket_changed", ticketId }` |
 
 ## Agent
 
