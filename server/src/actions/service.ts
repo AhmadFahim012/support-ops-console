@@ -152,7 +152,14 @@ export type ReviewResult =
   | { ok: false; outcome: "blocked"; code: GuardrailCode; message: string; action: Action }
   /** Someone else already decided this action; nothing was done. `action` is the current state. */
   | { ok: false; outcome: "conflict"; message: string; action: Action }
+  /** The reviewer was looking at an older version of the ticket; nothing was done. Reload and decide again. */
+  | { ok: false; outcome: "stale"; message: string; action?: Action }
   | { ok: false; outcome: "not_found"; message: string };
+
+class StaleViewError extends Error {}
+
+const staleMessage = (expected: number, actual: number) =>
+  `This ticket changed since you opened it (version ${expected} → ${actual}). Nothing was done — review the latest state and decide again.`;
 
 async function currentAction(db: DbOrTx, actionId: number): Promise<Action | undefined> {
   const [row] = await db.select().from(actions).where(eq(actions.id, actionId));
@@ -164,21 +171,34 @@ function conflictMessage(a: Action): string {
   return `This action was already ${a.status}${who}. No changes were made.`;
 }
 
-async function bumpTicket(tx: DbOrTx, ticketId: number, status: "approved" | "rejected" | "failed", resolution: string) {
+async function bumpTicket(tx: DbOrTx, ticketId: number, status: "approved" | "rejected" | "failed" | "closed", resolution: string) {
   await tx
     .update(tickets)
     .set({ status, resolution, version: sql`${tickets.version} + 1`, updatedAt: new Date() })
     .where(eq(tickets.id, ticketId));
 }
 
+/**
+ * @param expectedVersion the ticket version the reviewer was looking at. If the ticket changed since (another
+ *   reviewer, a re-run), the approval is refused as "stale" so nobody approves something they have not seen.
+ */
 export async function approveAction(
   actionId: number,
   reviewer: string,
   note?: string,
-  db: typeof rootDb = rootDb,
+  expectedVersion?: number,
 ): Promise<ReviewResult> {
+  try {
+    return await approveTx(actionId, reviewer, note, expectedVersion);
+  } catch (err) {
+    if (err instanceof StaleViewError) return { ok: false, outcome: "stale", message: err.message, action: await currentAction(rootDb, actionId) };
+    throw err;
+  }
+}
+
+async function approveTx(actionId: number, reviewer: string, note?: string, expectedVersion?: number): Promise<ReviewResult> {
   const actor = `reviewer:${reviewer}`;
-  return db.transaction(async (tx) => {
+  return rootDb.transaction(async (tx) => {
     // 1. Claim (compare-and-set). Concurrent approvers serialize on the action's row lock.
     const [claimed] = await tx
       .update(actions)
@@ -192,8 +212,12 @@ export async function approveAction(
       return { ok: false, outcome: "conflict", message: conflictMessage(current), action: current };
     }
 
-    const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, claimed.ticketId));
+    const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, claimed.ticketId)).for("update");
     if (!ticket) throw new Error(`Ticket ${claimed.ticketId} missing for action ${claimed.id}`);
+    // Throwing rolls back the claim too: the action stays pending for a reviewer with an up-to-date view.
+    if (expectedVersion !== undefined && ticket.version !== expectedVersion) {
+      throw new StaleViewError(staleMessage(expectedVersion, ticket.version));
+    }
 
     // 2. Execute in a savepoint so a guardrail refusal rolls back only the side effects, not the decision record.
     try {
@@ -226,10 +250,19 @@ export async function rejectAction(
   actionId: number,
   reviewer: string,
   note?: string,
-  db: typeof rootDb = rootDb,
+  expectedVersion?: number,
 ): Promise<ReviewResult> {
+  try {
+    return await rejectTx(actionId, reviewer, note, expectedVersion);
+  } catch (err) {
+    if (err instanceof StaleViewError) return { ok: false, outcome: "stale", message: err.message, action: await currentAction(rootDb, actionId) };
+    throw err;
+  }
+}
+
+async function rejectTx(actionId: number, reviewer: string, note?: string, expectedVersion?: number): Promise<ReviewResult> {
   const actor = `reviewer:${reviewer}`;
-  return db.transaction(async (tx) => {
+  return rootDb.transaction(async (tx) => {
     const [rejected] = await tx
       .update(actions)
       .set({ status: "rejected", decidedBy: reviewer, decidedAt: new Date(), decisionNote: note ?? null })
@@ -242,9 +275,54 @@ export async function rejectAction(
       return { ok: false, outcome: "conflict", message: conflictMessage(current), action: current };
     }
 
+    const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, rejected.ticketId)).for("update");
+    if (expectedVersion !== undefined && ticket && ticket.version !== expectedVersion) {
+      throw new StaleViewError(staleMessage(expectedVersion, ticket.version));
+    }
     const message = `Rejected by ${reviewer}${note ? `: ${note}` : "."}`;
     await bumpTicket(tx, rejected.ticketId, "rejected", message);
     await audit(tx, { ticketId: rejected.ticketId, actionId: rejected.id, actor, event: "action_rejected", details: { note } });
     return { ok: true, outcome: "rejected", message, action: rejected };
+  });
+}
+
+// -------------------------------------------------------------------------------------------------------------
+// Closing an escalation that has no executable action (e.g. "agent escalated: ambiguous request")
+// -------------------------------------------------------------------------------------------------------------
+
+export type CloseResult =
+  | { ok: true; message: string }
+  | { ok: false; outcome: "conflict" | "stale" | "has_pending_action" | "not_found"; message: string };
+
+/**
+ * A reviewer closes an escalated ticket after handling it (or deciding nothing is needed). Refused while a
+ * proposal is still pending — that must be approved or rejected explicitly, so money decisions are never implicit.
+ */
+export async function closeEscalation(
+  ticketId: number,
+  reviewer: string,
+  note: string,
+  expectedVersion?: number,
+): Promise<CloseResult> {
+  return rootDb.transaction(async (tx) => {
+    const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, ticketId)).for("update");
+    if (!ticket) return { ok: false, outcome: "not_found", message: `Ticket ${ticketId} not found.` };
+    if (expectedVersion !== undefined && ticket.version !== expectedVersion) {
+      return { ok: false, outcome: "stale", message: staleMessage(expectedVersion, ticket.version) };
+    }
+    if (ticket.status !== "pending_review" && ticket.status !== "failed") {
+      return { ok: false, outcome: "conflict", message: `Ticket is already ${ticket.status}. No changes were made.` };
+    }
+    const [pending] = await tx
+      .select({ id: actions.id })
+      .from(actions)
+      .where(and(eq(actions.ticketId, ticketId), eq(actions.status, "pending")));
+    if (pending) {
+      return { ok: false, outcome: "has_pending_action", message: "Approve or reject the proposed action first." };
+    }
+    const message = `Closed by ${reviewer}: ${note}`;
+    await bumpTicket(tx, ticketId, "closed", message);
+    await audit(tx, { ticketId, actor: `reviewer:${reviewer}`, event: "ticket_closed", details: { note } });
+    return { ok: true, message };
   });
 }

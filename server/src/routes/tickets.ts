@@ -5,6 +5,7 @@ import { audit } from "../actions/audit.js";
 import type { AgentWorker } from "../agent/worker.js";
 import { db } from "../db/client.js";
 import { customers, TICKET_STATUSES, tickets } from "../db/schema.js";
+import { publishTicketChanged } from "../events.js";
 import { getTicketDetail, listCustomers, listTickets } from "../tickets/queries.js";
 
 const CreateTicket = z.object({
@@ -38,6 +39,7 @@ export async function ticketRoutes(app: FastifyInstance, opts: { worker: AgentWo
       await audit(tx, { ticketId: t!.id, actor: `customer:${customer.id}`, event: "ticket_created" });
       return t!;
     });
+    publishTicketChanged(ticket.id);
     opts.worker.notify();
     return reply.code(201).send(ticket);
   });

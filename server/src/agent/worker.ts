@@ -11,6 +11,7 @@ import { sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { audit } from "../actions/audit.js";
 import { db } from "../db/client.js";
+import { publishTicketChanged } from "../events.js";
 import type { LlmClient } from "./llm.js";
 import { runAgentForTicket } from "./runner.js";
 
@@ -80,6 +81,7 @@ export class AgentWorker {
         const id = await claimNextTicket();
         if (id === null) break;
         this.active++;
+        publishTicketChanged(id);
         void this.process(id).finally(() => {
           this.active--;
           void this.tick();
@@ -107,6 +109,8 @@ export class AgentWorker {
             resolution = 'Escalated: agent crashed'
           WHERE id = ${ticketId} AND status = 'processing'`)
         .catch((e) => this.log.error({ err: e, ticketId }, "failed to escalate crashed ticket"));
+    } finally {
+      publishTicketChanged(ticketId);
     }
   }
 }
