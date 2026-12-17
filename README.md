@@ -4,7 +4,9 @@ AI-assisted support console for an e-commerce store. An LLM agent reads customer
 through tools, and proposes actions; guarded actions (refunds, cancellations, replacements) only execute when a
 human reviewer approves them.
 
-> **Design and trade-offs:** see [ARCHITECTURE.md](ARCHITECTURE.md). Live URL: added with the deployment.
+> **Live demo:** https://support-ops-console.onrender.com (free instance; the first request after idling takes 30–60 s to wake up).
+>
+> **Design and trade-offs:** see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Stack
 
@@ -38,6 +40,21 @@ node --env-file=.env server/dist/index.js
 ```
 
 `npm run db:reset` wipes all data (including tickets and agent runs) and re-seeds.
+
+## Deployment
+
+Render web service (API, agent worker and built console in one process) + Neon managed Postgres. The settings are
+in [`render.yaml`](render.yaml):
+
+| Setting | Value |
+|---|---|
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm run start:prod` — applies pending migrations, seeds only an empty database, starts the server |
+| Health check | `/api/health` |
+| Environment | `NODE_ENV=production`, `DATABASE_URL` (Neon, secret), `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` (secret) |
+
+Migrations and seeding are idempotent, so every deploy is safe to repeat. The free instance sleeps when idle; the
+first request after a pause takes about 30–60 seconds while it wakes up.
 
 ## Seed data
 

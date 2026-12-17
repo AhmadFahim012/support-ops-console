@@ -1,0 +1,29 @@
+# Render Blueprint for the Support Operations Console.
+# One web service: Fastify API + agent worker + the built React console, same origin.
+# Database: external managed Postgres (Neon) passed in as DATABASE_URL.
+services:
+  - type: web
+    name: support-ops-console
+    runtime: node
+    plan: free
+    region: oregon
+    # devDependencies (TypeScript, Vite) are needed to build even though NODE_ENV=production at runtime.
+    buildCommand: npm ci --include=dev && npm run build
+    # Applies pending migrations, seeds only an empty database, then starts the server.
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Secrets: set in the Render dashboard, never committed.
+      - key: DATABASE_URL
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://sovereign.paranine.com/v1
+      - key: LLM_MODEL
+        value: paranine/qwen4-35b-a3b
+      - key: LLM_API_KEY
+        sync: false
