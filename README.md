@@ -4,7 +4,7 @@ AI-assisted support console for an e-commerce store. An LLM agent reads customer
 through tools, and proposes actions; guarded actions (refunds, cancellations, replacements) only execute when a
 human reviewer approves them.
 
-> Live URL and ARCHITECTURE.md are added with the deployment feature.
+> **Design and trade-offs:** see [ARCHITECTURE.md](ARCHITECTURE.md). Live URL: added with the deployment.
 
 ## Stack
 
