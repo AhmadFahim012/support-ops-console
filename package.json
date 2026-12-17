@@ -4,18 +4,20 @@
   "version": "0.1.0",
   "description": "AI support operations console with human-approved, database-guarded actions",
   "workspaces": [
-    "server"
+    "server",
+    "web"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
     "db:up": "docker compose up -d db",
     "db:migrate": "npm run db:migrate -w server",
     "db:seed": "npm run db:seed -w server",
     "db:reset": "npm run db:reset -w server",
-    "dev": "npm run dev -w server",
-    "build": "npm run build -w server",
+    "build": "npm run build -w web && npm run build -w server",
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test -w server"
