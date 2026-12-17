@@ -17,6 +17,7 @@
   "dependencies": {
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
+    "openai": "^7.77.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
